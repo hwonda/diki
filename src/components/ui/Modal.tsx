@@ -6,9 +6,10 @@ interface ModalProps {
   onClose: ()=> void;
   title: string;
   children: React.ReactNode;
+  className?: string;
 }
 
-export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
+export const Modal = ({ isOpen, onClose, title, children, className }: ModalProps) => {
   useEffect(() => {
     if (isOpen) {
       // const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
@@ -31,12 +32,15 @@ export const Modal = ({ isOpen, onClose, title, children }: ModalProps) => {
         onClick={onClose}
       />
       <div
-        className="min-w-[90vw] md:min-w-[40vw] xl:min-w-[25vw] fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-gray5 rounded-lg p-4 z-50"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`${ className ?? 'min-w-[90vw] md:min-w-[40vw] xl:min-w-[25vw]' } fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-gray5 rounded-lg p-4 z-50`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center border-b border-gray3 pb-2 mb-4">
           <span className="text-lg font-semibold text-main">{title}</span>
-          <button onClick={onClose} className="p-1">
+          <button type="button" onClick={onClose} aria-label="닫기" className="p-1">
             <X className="size-5 text-main" />
           </button>
         </div>

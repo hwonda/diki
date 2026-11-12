@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { isSecureRequest } from '@/lib/ai/guard';
-import { CSRF_COOKIE_NAME, keyPageHeaders, KEY_FORM_PATH, pickProvider, renderKeyEntryPage, safeReturnPath } from '@/lib/ai/keyEntryPage';
+import { CSRF_COOKIE_NAME, keyPageHeaders, KEY_FORM_PATH, renderKeyEntryPage, safeReturnPath } from '@/lib/ai/keyEntryPage';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,13 +12,14 @@ export function GET(request: NextRequest) {
   const csrf = randomBytes(32).toString('base64url');
   const nonce = randomBytes(16).toString('base64');
   const html = renderKeyEntryPage({
-    provider: pickProvider(params.get('provider')),
     returnTo: safeReturnPath(params.get('return')),
     error: params.get('error'),
+    embedded: params.get('embedded') === '1',
+    theme: params.get('theme') === 'dark' ? 'dark' : 'light',
     csrf,
     nonce,
   });
-  const response = new NextResponse(html, { status: 200, headers: keyPageHeaders(nonce) });
+  const response = new NextResponse(html, { status: 200, headers: keyPageHeaders(nonce, params.get('embedded') === '1') });
   response.cookies.set(CSRF_COOKIE_NAME, csrf, {
     httpOnly: true,
     secure: isSecureRequest(request),

@@ -1,9 +1,8 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
-import { ChevronDown, MessageCircleQuestion, Settings, Sparkles } from 'lucide-react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { ChevronDown, KeyRound, MessageCircleQuestion, Sparkles } from 'lucide-react';
 import {
-  AI_PROVIDERS,
   MAX_ANSWER_CHARS,
   MAX_FOLLOW_UP_TURNS,
   MIN_ANSWER_CHARS,
@@ -13,8 +12,8 @@ import {
   type AiProviderId,
   type FollowUpTurn,
 } from '@diki/core';
-import { aiFetch, AiClientError } from './aiClient';
-import AiSettingsPanel from './AiSettingsPanel';
+import { AiConnectionModal } from './AiConnectionModal';
+import { aiFetch, AiClientError, CLAUDE_PROVIDER } from './aiClient';
 import type { useAiKeys } from './useAiKeys';
 
 export interface StepRef {
@@ -30,12 +29,12 @@ interface Usage {
 
 export interface AiEvaluationResult {
   evaluation: AiEvaluation;
-  provider: AiProviderId | 'mock';
+  provider: AiProviderId | 'mock' | 'local';
   model: string;
   usage: Usage;
 }
 
-const providerLabel = (id: AiProviderId | 'mock') => (id === 'mock' ? '테스트 모드' : AI_PROVIDERS.find((p) => p.id === id)?.label ?? id);
+const providerLabel = (id: AiEvaluationResult['provider']) => (id === 'mock' ? '테스트 모드' : id === 'local' ? 'Claude Code' : 'Claude');
 const errorText = (error: unknown) => (error instanceof AiClientError ? error.message : '처리하지 못했어요.');
 
 const VERDICT: Record<AiItemFeedback['verdict'], { label: string; tone: string }> = {
@@ -44,32 +43,77 @@ const VERDICT: Record<AiItemFeedback['verdict'], { label: string; tone: string }
   missing: { label: '누락', tone: 'text-level-5 border-level-5' },
 };
 
-export function AiEntry({ keys, step, answer, canRequest, onResult }: {
+export function AiKeyControls({ keys }: { keys: ReturnType<typeof useAiKeys> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { state, remove, refresh } = keys;
+  const [connectionOpen, setConnectionOpen] = useState(false);
+  const closeConnection = useCallback(() => setConnectionOpen(false), []);
+  const modal = <AiConnectionModal isOpen={connectionOpen} onClose={closeConnection} onConnected={refresh} />;
+  const stored = state.providers.find((p) => p.id === CLAUDE_PROVIDER);
+
+  if (!stored) {
+    return (
+      <div className="flex items-center gap-3 text-sm">
+        {state.mock && <span className="text-gray2">{'테스트 모드'}</span>}
+        <button type="button" onClick={() => setConnectionOpen(true)} aria-haspopup="dialog" className="flex items-center gap-1.5 font-semibold text-primary hover:underline">
+          <KeyRound className="size-4" />
+          {'Claude 연결'}
+        </button>
+        {modal}
+      </div>
+    );
+  }
+
+  const removeKey = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await remove();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm text-gray1">
+      <span>{stored.authType === 'setup-token' ? 'Claude setup token 연결됨' : 'Claude API 연결됨'}</span>
+      <code className="rounded bg-extreme-light px-2 py-0.5 text-xs text-sub">{stored.masked}</code>
+      <button type="button" onClick={() => setConnectionOpen(true)} aria-haspopup="dialog" className="hover:text-primary">{'교체'}</button>
+      {modal}
+      <button onClick={removeKey} disabled={busy} className="hover:text-level-5">{'연결 해제'}</button>
+      {error && <span role="alert" className="text-level-5">{error}</span>}
+    </div>
+  );
+}
+
+export function AiEntry({ keys, step, answer, canRequest, onResult, showControls = true }: {
   keys: ReturnType<typeof useAiKeys>;
   step: StepRef;
   answer: string;
   canRequest: boolean;
   onResult: (result: AiEvaluationResult)=> void;
+  showControls?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // 키 등록 페이지에서 돌아오면(?ai=saved) 설정을 열어 결과를 알리고 주소에서 표시를 지운다
+  // 키 등록 페이지에서 돌아오면(?ai=saved) 결과를 알리고 주소에서 표시를 지운다
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get('ai') !== 'saved') return;
-    setNotice('키를 확인하고 안전하게 저장했어요.');
-    setOpen(true);
+    setNotice('키를 확인하고 저장했어요.');
     url.searchParams.delete('ai');
     window.history.replaceState(window.history.state, '', `${ url.pathname }${ url.search }${ url.hash }`);
   }, []);
 
-  if (keys.status === 'unavailable') return null;
-  const stored = keys.state.providers.find((p) => p.id === keys.state.active);
-  // 키가 없고 개발 서버가 테스트 모드면 가짜 응답으로 화면 흐름을 확인할 수 있다
-  const active = stored ?? (keys.state.mock ? { id: 'mock' as const, model: '가짜 응답' } : null);
+  if (keys.status !== 'ready') return null;
+  const { state } = keys;
+  const available = state.local || state.mock || state.providers.some((p) => p.id === CLAUDE_PROVIDER);
+  const tooLong = answer.trim().length > MAX_ANSWER_CHARS;
 
   const request = async () => {
     setBusy(true);
@@ -84,37 +128,21 @@ export function AiEntry({ keys, step, answer, canRequest, onResult }: {
   };
 
   return (
-    <div className="mt-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {active ? (
-          <button
-            onClick={request}
-            disabled={!canRequest || busy || answer.trim().length > MAX_ANSWER_CHARS}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-primary py-3 text-sm font-semibold text-primary hover:bg-background-secondary disabled:cursor-not-allowed disabled:border-light disabled:text-gray2"
-          >
-            <Sparkles className="size-4" />
-            {busy ? 'AI가 답변을 읽는 중…' : `AI 피드백 받기 · ${ providerLabel(active.id) } ${ active.model }`}
-          </button>
-        ) : (
-          <p className="flex-1 text-sm text-gray1">{'Claude·GPT·Gemini API 키를 등록하면 AI 피드백을 받을 수 있어요.'}</p>
-        )}
+    <div className="mt-4 space-y-2">
+      {available && (
         <button
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          className="flex items-center gap-1 rounded-xl border border-light p-3 text-sm text-gray1 hover:text-primary"
+          onClick={request}
+          disabled={!canRequest || busy || tooLong}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary py-3 text-sm font-semibold text-primary hover:bg-background-secondary disabled:cursor-not-allowed disabled:border-light disabled:text-gray2"
         >
-          <Settings className="size-4" />
-          {active ? '설정' : 'API 키 등록'}
+          <Sparkles className="size-4" />
+          {busy ? 'AI가 답변을 읽는 중…' : 'AI 피드백 받기'}
         </button>
-      </div>
-      {answer.trim().length > MAX_ANSWER_CHARS && <p className="text-xs text-level-5">{`AI 피드백은 ${ MAX_ANSWER_CHARS }자까지 보낼 수 있어요.`}</p>}
-      {error && <p role="alert" className="text-sm text-level-5">{error}</p>}
-      {open && keys.status === 'ready' && (
-        <AiSettingsPanel
-          keys={keys}
-          notice={notice}
-        />
       )}
+      {showControls && <AiKeyControls keys={keys} />}
+      {tooLong && <p className="text-xs text-level-5">{`AI 피드백은 ${ MAX_ANSWER_CHARS }자까지 보낼 수 있어요.`}</p>}
+      {notice && <p role="status" className="text-sm text-level-2">{notice}</p>}
+      {error && <p role="alert" className="text-sm text-level-5">{error}</p>}
     </div>
   );
 }

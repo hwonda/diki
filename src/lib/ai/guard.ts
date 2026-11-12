@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export const AI_REQUEST_HEADER = 'x-diki-ai';
+export const AI_KEY_HEADER = 'x-diki-ai-key';
 const MAX_BODY_BYTES = 16 * 1024;
 
 export type AiErrorCode =

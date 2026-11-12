@@ -1,47 +1,53 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { AiProviderId } from '@diki/core';
-import { aiFetch, AiClientError, EMPTY_PUBLIC_STATE, type PublicKeyState } from './aiClient';
+import { aiFetch, AiClientError, CLAUDE_PROVIDER, clearStoredApiKey, EMPTY_PUBLIC_STATE, readStoredApiKey, type PublicKeyState } from './aiClient';
 
 type Status = 'loading' | 'ready' | 'unavailable';
+
+// 브라우저에 저장한 API 키가 있으면 서버 연결보다 우선한다
+function withStoredKey(server: PublicKeyState): PublicKeyState {
+  const stored = readStoredApiKey();
+  if (!stored) return server;
+  return {
+    ...server,
+    providers: [
+      { id: CLAUDE_PROVIDER, masked: stored.masked, model: stored.model, addedAt: stored.addedAt },
+      ...server.providers.filter((p) => p.id !== CLAUDE_PROVIDER),
+    ],
+    active: CLAUDE_PROVIDER,
+  };
+}
 
 export function useAiKeys() {
   const [status, setStatus] = useState<Status>('loading');
   const [state, setState] = useState<PublicKeyState>(EMPTY_PUBLIC_STATE);
-  const [models, setModels] = useState<Partial<Record<AiProviderId, string[]>>>({});
+
+  const load = useCallback(async () => {
+    try {
+      setState(withStoredKey(await aiFetch<PublicKeyState>('/keys')));
+      setStatus('ready');
+    } catch (error) {
+      const unavailable = error instanceof AiClientError && error.code === 'unavailable';
+      setState(withStoredKey(EMPTY_PUBLIC_STATE));
+      setStatus(unavailable && !readStoredApiKey() ? 'unavailable' : 'ready');
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    aiFetch<PublicKeyState>('/keys')
-      .then((data) => {
-        if (cancelled) return;
-        setState(data);
-        setStatus('ready');
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setStatus(error instanceof AiClientError && error.code === 'unavailable' ? 'unavailable' : 'ready');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    load();
+  }, [load]);
 
-  const loadModels = useCallback(async (provider: AiProviderId) => {
-    const data = await aiFetch<{ models: string[] }>(`/keys/models?provider=${ provider }`);
-    setModels((prev) => ({ ...prev, [provider]: data.models }));
-  }, []);
+  const remove = useCallback(async () => {
+    const hadStoredKey = !!readStoredApiKey();
+    clearStoredApiKey();
+    try {
+      await aiFetch<PublicKeyState>('/keys', { method: 'DELETE' });
+    } catch (error) {
+      if (!hadStoredKey) throw error;
+    }
+    await load();
+  }, [load]);
 
-  const update = useCallback(async (body: { active?: AiProviderId; provider?: AiProviderId; model?: string }) => {
-    setState(await aiFetch<PublicKeyState>('/keys', { method: 'PATCH', body }));
-  }, []);
-
-  const remove = useCallback(async (provider?: AiProviderId) => {
-    setState(await aiFetch<PublicKeyState>(provider ? `/keys?provider=${ provider }` : '/keys', { method: 'DELETE' }));
-    if (provider) setModels((prev) => ({ ...prev, [provider]: undefined }));
-    else setModels({});
-  }, []);
-
-  return { status, state, models, loadModels, update, remove };
+  return { status, state, remove, refresh: load };
 }

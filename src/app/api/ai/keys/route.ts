@@ -9,9 +9,10 @@ import {
   jsonResponse,
   readJsonBody,
 } from '@/lib/ai/guard';
-import { toPublicState, type KeyState } from '@/lib/ai/keyStore';
+import { EMPTY_KEY_STATE, KEY_COOKIE_NAME, toPublicState, type KeyState } from '@/lib/ai/keyStore';
 import { PROVIDER_ADAPTERS } from '@/lib/ai/providers';
 import { isModelId, selectModels } from '@/lib/ai/providers/catalog';
+import { isLocalClaudeEnabled } from '@/lib/ai/providers/localClaude';
 import { isMockEnabled } from '@/lib/ai/mock';
 import { loadKeyState, requireSecrets, saveKeyState } from '@/lib/ai/session';
 
@@ -28,6 +29,10 @@ function guard(request: NextRequest, scope: string, limit: number) {
 
 export function GET(request: NextRequest) {
   return handleAiRoute(async () => {
+    if (isLocalClaudeEnabled() && !request.cookies.get(KEY_COOKIE_NAME)) {
+      assertSameOrigin(request);
+      return jsonResponse({ ...toPublicState(EMPTY_KEY_STATE, null), local: true });
+    }
     const secrets = guard(request, 'keys-read', 60);
     const { state, expiresAt } = loadKeyState(request, secrets);
     return jsonResponse({ ...toPublicState(state, expiresAt), mock: isMockEnabled() });
@@ -51,6 +56,7 @@ export function PATCH(request: NextRequest) {
       if (!isAiProviderId(provider) || !isModelId(body.model)) throw new AiRequestError('bad_request');
       const stored = next.keys[provider];
       if (!stored) throw new AiRequestError('no_key');
+      if (stored.authType === 'setup-token') throw new AiRequestError('bad_request');
       const models = selectModels(provider, await PROVIDER_ADAPTERS[provider].listModels(stored.key));
       if (!models.includes(body.model)) throw new AiRequestError('bad_request');
       next.keys[provider] = { ...stored, model: body.model };
