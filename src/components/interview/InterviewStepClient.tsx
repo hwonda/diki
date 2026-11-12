@@ -1,14 +1,18 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, Check, Pencil } from 'lucide-react';
 import StepShell from '@/components/course/StepShell';
 import { InterviewContent, RoleSummary, StepLink } from '@/content/types';
-import { computePhaseStates, stepKey } from '@/content/progress';
+import { stepKey } from '@/content/progress';
 import { useCourseProgress } from '@/hooks/useCourseProgress';
-import { AiEntry, AiItemNote, AiSummary, type AiEvaluationResult } from './ai/AiFeedback';
+import { useInterviewHistory } from '@/hooks/useInterviewHistory';
+import { AiEntry, AiSummary, type AiEvaluationResult } from './ai/AiFeedback';
 import { useAiKeys } from './ai/useAiKeys';
+import AnswerHistory from './AnswerHistory';
+import AnswerTimer from './AnswerTimer';
+import RubricChecklist, { assessmentsFromAi, type Assessments } from './RubricChecklist';
 
 interface InterviewStepClientProps {
   role: RoleSummary;
@@ -20,17 +24,16 @@ interface InterviewStepClientProps {
   neighbors: { prev: StepLink | null; next: StepLink | null };
 }
 
-type Assessment = 'met' | 'missing';
-
 const activities = ['질문', '답변 작성', '평가 기준 확인', '자기 점검'];
 const MIN_ANSWER_LENGTH = 10;
 
 export default function InterviewStepClient({ role, phaseId, stepId, termTitle, reference, content, neighbors }: InterviewStepClientProps) {
   const { ready, state, recordAttempt, saveDraft } = useCourseProgress();
+  const { history, addEntry } = useInterviewHistory();
   const key = stepKey(role.id, phaseId, stepId);
   const [answer, setAnswer] = useState('');
   const [revealed, setRevealed] = useState(false);
-  const [assessment, setAssessment] = useState<Record<number, Assessment>>({});
+  const [assessment, setAssessment] = useState<Assessments>({});
   const [finished, setFinished] = useState(false);
   const [aiResult, setAiResult] = useState<AiEvaluationResult | null>(null);
   const aiKeys = useAiKeys();
@@ -49,11 +52,8 @@ export default function InterviewStepClient({ role, phaseId, stepId, termTitle, 
     return () => clearTimeout(timer);
   }, [answer, key, saveDraft]);
 
-  const phases = useMemo(() => computePhaseStates(role.phases, role.id, state.interview), [role, state.interview]);
-  const phase = phases.find((p) => p.id === phaseId);
+  const phase = role.phases.find((p) => p.id === phaseId);
   const stepIndex = phase?.steps.findIndex((s) => s.id === stepId) ?? -1;
-  const step = phase?.steps[stepIndex];
-  const firstAvailable = phases.flatMap((p) => p.steps.map((s) => ({ p, s }))).find(({ s }) => s.status === 'available');
 
   const canReveal = answer.trim().length >= MIN_ANSWER_LENGTH;
   const allAssessed = content.items.every((_, i) => assessment[i]);
@@ -63,12 +63,12 @@ export default function InterviewStepClient({ role, phaseId, stepId, termTitle, 
   const finish = () => {
     setFinished(true);
     recordAttempt('interview', key, { completed: true, review: missingItems.length > 0 });
+    addEntry(key, { answer: answer.trim(), met: content.items.length - missingItems.length, total: content.items.length, mode: 'practice' });
   };
 
-  // AI 판정을 자가 점검 선택에 미리 채운다. 부분 충족은 보완 필요로 보고, 사용자가 고칠 수 있다
   const applyAiResult = (result: AiEvaluationResult) => {
     setAiResult(result);
-    setAssessment(Object.fromEntries(result.evaluation.items.map((item, i) => [i, item.verdict === 'met' ? 'met' : 'missing'])));
+    setAssessment(assessmentsFromAi(result));
     setRevealed(true);
   };
 
@@ -82,15 +82,14 @@ export default function InterviewStepClient({ role, phaseId, stepId, termTitle, 
   return (
     <StepShell
       ready={ready}
-      status={step?.status}
+      status="available"
       mapHref={`/interview/${ role.id }`}
-      mapLabel={`${ role.fullLabel } 코스 지도`}
+      mapLabel={`${ role.fullLabel } 질문 은행`}
       eyebrow={`${ role.label } · ${ phase?.title } · 질문 ${ stepIndex + 1 }/${ phase?.steps.length }`}
       title={termTitle}
       activities={activities}
       currentActivity={activity}
       neighbors={neighbors}
-      firstAvailable={firstAvailable ? { href: `/interview/${ role.id }/${ firstAvailable.p.id }/${ firstAvailable.s.id }`, title: firstAvailable.s.title } : null}
     >
       <section className="rounded-2xl bg-extreme-light p-6">
         <p className="text-xs font-semibold text-primary">{'면접 질문'}</p>
@@ -98,8 +97,11 @@ export default function InterviewStepClient({ role, phaseId, stepId, termTitle, 
       </section>
 
       <section className="mt-8">
-        <label htmlFor="answer" className="text-lg font-bold text-main">{'내 답변'}</label>
-        <p className="mt-1 text-xs text-gray2">{'면접관에게 말하듯 적어 보세요. 작성 중인 답변은 이 브라우저에 자동 저장됩니다.'}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="answer" className="text-lg font-bold text-main">{'내 답변'}</label>
+          <AnswerTimer />
+        </div>
+        <p className="mt-1 text-xs text-gray2">{'2분 안에 말한다고 생각하고 적어 보세요. 정의 → 원리 → 사례 → 한계 순서로 답하면 정리하기 쉬워요. 작성 중인 답변은 이 브라우저에 자동 저장됩니다.'}</p>
         <textarea
           id="answer"
           value={answer}
@@ -143,36 +145,13 @@ export default function InterviewStepClient({ role, phaseId, stepId, termTitle, 
               : '내 답변이 각 항목을 충족했는지 스스로 점검합니다. AI 채점이나 합격 가능성 평가가 아닙니다.'}
           </p>
 
-          <ol className="mt-4 space-y-3">
-            {content.items.map((item, i) => (
-              <li key={item.label} className="rounded-xl bg-extreme-light p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-main">{`${ i + 1 }. ${ item.label }`}</p>
-                    <p className="mt-1 text-sm text-gray1">{item.detail}</p>
-                  </div>
-                </div>
-                {aiResult?.evaluation.items[i] && <AiItemNote feedback={aiResult.evaluation.items[i]} />}
-                <div className="mt-3 flex gap-2" role="radiogroup" aria-label={`${ item.label } 점검`}>
-                  {(['met', 'missing'] as Assessment[]).map((value) => (
-                    <button
-                      key={value}
-                      role="radio"
-                      aria-checked={assessment[i] === value}
-                      disabled={finished}
-                      onClick={() => setAssessment((prev) => ({ ...prev, [i]: value }))}
-                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors
-                        ${ assessment[i] === value
-                      ? value === 'met' ? 'bg-level-2 text-background' : 'bg-level-4 text-background'
-                      : 'bg-background text-gray1 hover:text-main' }`}
-                    >
-                      {value === 'met' ? '충족' : '보완 필요'}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
+          <RubricChecklist
+            items={content.items}
+            assessment={assessment}
+            onChange={(index, value) => setAssessment((prev) => ({ ...prev, [index]: value }))}
+            disabled={finished}
+            aiResult={aiResult}
+          />
 
           {aiResult && (
             <AiSummary
@@ -249,7 +228,7 @@ export default function InterviewStepClient({ role, phaseId, stepId, termTitle, 
                   href={neighbors.next?.href ?? `/interview/${ role.id }`}
                   className="flex items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-background hover:opacity-90"
                 >
-                  {neighbors.next ? `다음 질문: ${ neighbors.next.title }` : '코스 지도로 돌아가기'}
+                  {neighbors.next ? `다음 질문: ${ neighbors.next.title }` : '질문 은행으로 돌아가기'}
                   <ArrowRight className="size-4" />
                 </Link>
               </div>
@@ -257,6 +236,8 @@ export default function InterviewStepClient({ role, phaseId, stepId, termTitle, 
           )}
         </section>
       )}
+
+      <AnswerHistory entries={history[key] ?? []} />
     </StepShell>
   );
 }

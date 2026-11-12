@@ -168,10 +168,23 @@ export function buildLesson(term: TermData, earlier: TermData[]): LessonItem[] {
   return items.filter((item): item is LessonItem => !!item);
 }
 
-const questionTemplates: Record<RoleId, (title: string)=> string> = {
-  ds: (title) => `'${ title }'의 핵심 원리를 설명하고, 모델링에서 언제 어떻게 활용하는지 말씀해 주세요.`,
-  de: (title) => `'${ title }'에 대해 설명하고, 데이터 시스템에서 구현하거나 운영할 때 고려할 점을 말씀해 주세요.`,
-  da: (title) => `'${ title }'에 대해 설명하고, 분석 업무에서 어떻게 활용하고 결과를 해석하는지 말씀해 주세요.`,
+// 같은 문장 틀을 외우지 않도록 직무별로 관점이 다른 질문을 두고, 용어마다 고정으로 하나를 고른다
+const questionTemplates: Record<RoleId, ((title: string)=> string)[]> = {
+  ds: [
+    (title) => `'${ title }'의 핵심 원리를 설명하고, 모델링에서 언제 어떻게 활용하는지 말씀해 주세요.`,
+    (title) => `모델링 과정에서 '${ title }'을(를) 고려해야 하는 상황은 언제인가요? 원리와 함께 설명해 주세요.`,
+    (title) => `'${ title }'의 개념을 설명하고, 잘못 이해하거나 다루면 모델에 어떤 문제가 생기는지 말씀해 주세요.`,
+  ],
+  de: [
+    (title) => `'${ title }'에 대해 설명하고, 데이터 시스템에서 구현하거나 운영할 때 고려할 점을 말씀해 주세요.`,
+    (title) => `데이터 시스템에서 '${ title }'을(를) 고려해야 하는 상황은 언제인가요? 설계할 때의 트레이드오프와 함께 설명해 주세요.`,
+    (title) => `'${ title }'의 개념을 설명하고, 운영 중 잘못 다루면 어떤 장애나 문제가 생길 수 있는지 말씀해 주세요.`,
+  ],
+  da: [
+    (title) => `'${ title }'에 대해 설명하고, 분석 업무에서 어떻게 활용하고 결과를 해석하는지 말씀해 주세요.`,
+    (title) => `분석 업무에서 '${ title }'을(를) 활용해야 하는 상황은 언제인가요? 결과를 어떻게 해석할지도 함께 설명해 주세요.`,
+    (title) => `'${ title }'의 개념을 비전공자 이해관계자에게 설명한다면 어떻게 하시겠어요? 분석에서 주의할 점도 말씀해 주세요.`,
+  ],
 };
 
 const roleRelevanceKey: Record<RoleId, 'scientist' | 'engineer' | 'analyst'> = {
@@ -185,6 +198,7 @@ export function buildInterview(term: TermData, role: RoleId): InterviewContent {
   if (curated) return { ...curated, curated: true };
 
   const title = term.title?.ko ?? '';
+  const templates = questionTemplates[role];
   const related = (term.terms ?? []).map((t) => t.term).filter(Boolean).slice(0, 3);
   const relevance = term.relevance?.[roleRelevanceKey[role]]?.description;
 
@@ -196,7 +210,7 @@ export function buildInterview(term: TermData, role: RoleId): InterviewContent {
   ].filter((item): item is { label: string; detail: string } => !!item && !!item.detail);
 
   return {
-    question: questionTemplates[role](title),
+    question: templates[hash(`${ role }:${ termSlug(term) }`) % templates.length](title),
     items,
     commonMisses: ['정의만 말하고 직무에서 쓰이는 맥락을 빠뜨림', '구체적인 사례 없이 추상적으로 설명함'],
     followUps: related.slice(0, 2).map((name) => `'${ name }' 개념과는 어떤 관계가 있나요?`),

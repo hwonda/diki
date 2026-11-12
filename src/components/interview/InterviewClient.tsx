@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Timer } from 'lucide-react';
+import BackLink from '@/components/common/BackLink';
+import AiFeedbackIntro from '@/components/interview/ai/AiFeedbackIntro';
 import { RoleId, RoleSummary } from '@/content/types';
-import { stepKey } from '@/content/progress';
 import { useCourseProgress } from '@/hooks/useCourseProgress';
+import { listPracticeQuestions, summarizePractice } from './practice';
 
 export const roleAccent: Record<RoleId, { text: string; bg: string; from: string; border: string }> = {
   ds: { text: 'text-level-1', bg: 'bg-level-1', from: 'from-level-1', border: 'hover:border-level-1' },
@@ -17,52 +19,47 @@ export default function InterviewClient({ roles }: { roles: RoleSummary[] }) {
 
   return (
     <div className="py-8">
+      <BackLink href="/" label="홈" className="mb-4" />
       <h1 className="text-2xl font-bold text-main">{'면접 준비'}</h1>
-      <p className="mt-1 text-sm text-gray1">{'직무를 선택하고 질문 하나씩 답변을 다듬어 갑니다'}</p>
+      <p className="mt-1 text-sm text-gray1">{'원하는 질문을 골라 답변을 다듬고, 시간을 재며 모의 면접을 봅니다'}</p>
 
       <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
         {roles.map((role) => {
-          const steps = role.phases.flatMap((phase) => phase.steps.map((step) => ({ phase, step })));
-          const done = steps.filter(({ phase, step }) => state.interview[stepKey(role.id, phase.id, step.id)]?.completed).length;
-          const preview = role.phases[0]?.steps.slice(0, 3) ?? [];
+          const summary = summarizePractice(listPracticeQuestions(role.id, role.phases, state.interview));
           const accent = roleAccent[role.id];
           return (
-            <Link
-              key={role.id}
-              href={`/interview/${ role.id }`}
-              className={`group relative flex flex-col overflow-hidden rounded-2xl bg-background p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-lg ${ accent.border }`}
-            >
+            <article key={role.id} className="relative flex flex-col overflow-hidden rounded-2xl bg-background p-6">
               <div className={`pointer-events-none absolute inset-x-0 top-0 h-48 bg-gradient-to-b to-transparent opacity-15 ${ accent.from }`} />
               <span className={`relative text-3xl font-bold ${ accent.text }`}>{role.label}</span>
-              <span className="relative mt-1 font-semibold text-main">{role.fullLabel}</span>
-              <span className="relative mt-1 text-xs text-gray1">{role.description}</span>
+              <h2 className="relative mt-1 font-semibold text-main">{role.fullLabel}</h2>
+              <p className="relative mt-1 flex-1 text-xs text-gray1">{role.description}</p>
 
-              <ol className="relative mt-6 flex-1">
-                {preview.map((step, i) => (
-                  <li key={step.id} className="flex gap-3">
-                    <div className="flex flex-col items-center">
-                      <span className={`mt-1.5 size-2 shrink-0 rounded-full ${ accent.bg }`} />
-                      {i < preview.length - 1 && <span className="my-1 w-px flex-1 bg-gray4" />}
-                    </div>
-                    <div className="pb-4">
-                      <p className="text-xs text-gray2">{`Q${ i + 1 }`}</p>
-                      <p className="text-sm text-sub">{step.title}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-
-              <div className="relative flex items-center justify-between border-t border-extreme-light pt-4">
-                <span className="text-xs text-gray2">{`${ done } / ${ steps.length } 질문 · ${ role.phases.length } Phase`}</span>
-                <span className={`flex items-center gap-1 text-sm font-semibold ${ accent.text }`}>
-                  {done > 0 ? '이어서 하기' : '시작하기'}
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-                </span>
+              <div className="relative mt-6">
+                <div className="flex items-baseline justify-between text-xs text-gray2">
+                  <span>{`${ summary.practiced } / ${ summary.total } 질문`}</span>
+                  {summary.review > 0 && <span className="text-level-4">{`재연습 ${ summary.review }`}</span>}
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray4">
+                  <div className={`h-full rounded-full ${ accent.bg }`} style={{ width: `${ summary.total ? (summary.practiced / summary.total) * 100 : 0 }%` }} />
+                </div>
               </div>
-            </Link>
+
+              <div className="relative mt-4 flex flex-col gap-2">
+                <Link href={`/interview/${ role.id }`} className={`group flex items-center justify-between rounded-xl bg-extreme-light px-4 py-3 text-sm font-semibold ${ accent.text }`}>
+                  {summary.practiced > 0 ? '이어서 연습하기' : '질문 연습하기'}
+                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+                </Link>
+                <Link href={`/interview/${ role.id }/mock`} className="flex items-center justify-between rounded-xl border border-light px-4 py-3 text-sm font-medium text-sub hover:border-primary hover:text-primary">
+                  {'모의 면접'}
+                  <Timer className="size-4" />
+                </Link>
+              </div>
+            </article>
           );
         })}
       </div>
+
+      <AiFeedbackIntro />
     </div>
   );
 }
