@@ -248,6 +248,7 @@ packages/core/.test-dist
 .cursor
 claude.md
 .claude
+_workspace*/
 
 # 기획 문서 (로컬 전용)
 TODO.md
