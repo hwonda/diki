@@ -9,6 +9,8 @@ import PrivacyPolicy from '@/components/common/PrivacyPolicy';
 const errorMessages: Record<string, string> = {
   github_code_missing: 'GitHub에서 인증 코드를 받지 못했습니다.',
   github_auth_failed: 'GitHub 인증에 실패했습니다.',
+  invalid_state: '로그인 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.',
+  auth_unavailable: '지금은 로그인할 수 없습니다. 잠시 뒤 다시 시도해 주세요.',
   no_email: 'GitHub 계정에서 이메일을 찾을 수 없습니다.',
   privacy_required: '개인정보 처리방침 동의가 필요합니다.',
   user_already_exists: '이미 가입된 사용자입니다.',

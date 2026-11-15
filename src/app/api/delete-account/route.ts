@@ -1,17 +1,16 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { firestore } from '@/libs/firebaseAdmin';
-import fs from 'fs';
-import path from 'path';
-import { Profile } from '@/types';
 import { TermData } from '@/types/database';
+import { getCurrentUser } from '@/lib/auth/currentUser';
+import { LEGACY_COOKIES, SESSION_COOKIE } from '@/lib/auth/session';
 
-export async function POST(request: NextRequest) {
+// 요청 본문의 username 은 무시하고 세션 본인 계정만 삭제한다
+export async function POST() {
   const cookieStore = cookies();
-  const userToken = cookieStore.get('user-token')?.value;
-  // userInfoCookie 변수는 사용하지 않지만, 쿠키 자체는 삭제해야 함
+  const user = await getCurrentUser();
 
-  if (!userToken) {
+  if (!user) {
     return NextResponse.json(
       { message: '인증되지 않은 사용자입니다.' },
       { status: 401 }
@@ -19,26 +18,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const data = await request.json();
-    const username = data.username;
-
-    if (!username) {
-      return NextResponse.json(
-        { message: '사용자 이름이 필요합니다.' },
-        { status: 400 }
-      );
-    }
-
-    // 1. Firestore에서 프로필 삭제
-    const profileRef = firestore.collection('profiles').doc(username);
-    const profileDoc = await profileRef.get();
-
-    if (!profileDoc.exists) {
-      return NextResponse.json(
-        { message: '프로필을 찾을 수 없습니다.' },
-        { status: 404 }
-      );
-    }
+    const username = user.username;
+    const profileRef = user.ref;
 
     // 2. 사용자가 작성한 글 찾기 (publish를 false로 변경)
     const termsSnapshot = await firestore.collection('terms').where('metadata.authors', 'array-contains', username).get();
@@ -95,23 +76,8 @@ export async function POST(request: NextRequest) {
       // 이슈 생성 실패는 전체 요청을 실패시키지 않음
     }
 
-    // profiles.json 파일 업데이트
-    try {
-      const profilesPath = path.join(process.cwd(), 'src', 'data', 'profiles.json');
-      if (fs.existsSync(profilesPath)) {
-        const fileContent = fs.readFileSync(profilesPath, 'utf8');
-        const profiles = JSON.parse(fileContent) as Profile[];
-        const updatedProfiles = profiles.filter((p) => p.username !== username);
-        fs.writeFileSync(profilesPath, JSON.stringify(updatedProfiles, null, 2));
-      }
-    } catch (error) {
-      console.error('profiles.json 업데이트 오류:', error);
-      // 파일 업데이트 실패는 전체 요청을 실패시키지 않음
-    }
-
-    // 쿠키 삭제
-    cookieStore.delete('user-token');
-    cookieStore.delete('user-info');
+    // profiles.json 은 다음 빌드에서 Firestore 기준으로 다시 만들어진다
+    [SESSION_COOKIE, 'user-info', ...LEGACY_COOKIES].forEach((name) => cookieStore.delete(name));
 
     return NextResponse.json({
       success: true,

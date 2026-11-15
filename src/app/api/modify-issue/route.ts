@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getCurrentUser } from '@/lib/auth/currentUser';
 import { TermData } from '@/types/database';
 import { createOriginalData, getChangesSummary } from '@/utils/compareData';
 
@@ -22,11 +22,9 @@ interface ModifyRequestData extends TermData {
 }
 
 export async function POST(request: NextRequest) {
-  const cookieStore = cookies();
-  const userToken = cookieStore.get('user-token')?.value;
-  const userInfoCookie = cookieStore.get('user-info')?.value;
+  const user = await getCurrentUser();
 
-  if (!userToken) {
+  if (!user) {
     return NextResponse.json(
       { message: '인증되지 않은 사용자입니다.' },
       { status: 401 }
@@ -34,7 +32,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const userInfo = userInfoCookie ? JSON.parse(userInfoCookie) as UserInfo : null;
+    // 작성자·기여자는 세션 본인으로 정한다 (쿠키나 요청 본문의 사용자 값은 쓰지 않는다)
+    const userInfo: UserInfo = { id: Number(user.data.id) || 0, username: user.username, name: String(user.data.name ?? user.username), thumbnail: String(user.data.thumbnail ?? '') };
     const data = await request.json() as ModifyRequestData;
 
     // 문서 데이터 유효성 검사
@@ -51,7 +50,8 @@ export async function POST(request: NextRequest) {
     }
 
     // 작성자 정보 추가
-    if (userInfo?.username && data.metadata?.contributors) {
+    if (data.metadata) {
+      data.metadata.contributors = data.metadata.contributors ?? [];
       if (!data.metadata.contributors.includes(userInfo.username)) {
         data.metadata.contributors.push(userInfo.username);
       }

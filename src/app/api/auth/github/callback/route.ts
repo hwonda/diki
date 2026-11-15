@@ -5,6 +5,15 @@ import path from 'path';
 import fs from 'fs';
 import { Profile } from '@/types';
 import { resolveRole } from '@/utils/role';
+import {
+  createSessionToken,
+  getSessionSecret,
+  LEGACY_COOKIES,
+  SESSION_COOKIE,
+  sessionCookieOptions,
+  STATE_COOKIE,
+  verifyOAuthState,
+} from '@/lib/auth/session';
 
 interface GitHubEmail {
   email: string;
@@ -17,8 +26,19 @@ interface GitHubEmail {
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const code = searchParams.get('code');
-  const state = searchParams.get('state');
-  const isSignupFlow = state === 'signup';
+  const mode = verifyOAuthState(searchParams.get('state'), cookies().get(STATE_COOKIE)?.value);
+  const isSignupFlow = mode === 'signup';
+  cookies().delete(STATE_COOKIE);
+
+  // 이 브라우저에서 시작하지 않은 OAuth 응답은 받지 않는다 (로그인 CSRF 방지)
+  if (!mode) {
+    return NextResponse.redirect(new URL('/login?error=invalid_state', process.env.NEXT_PUBLIC_BASE_URL || ''));
+  }
+  const sessionSecret = getSessionSecret();
+  if (!sessionSecret) {
+    console.error('AUTH_SESSION_SECRET is missing or shorter than 32 characters');
+    return NextResponse.redirect(new URL(`${ isSignupFlow ? '/signup' : '/login' }?error=auth_unavailable`, process.env.NEXT_PUBLIC_BASE_URL || ''));
+  }
 
   if (!code) {
     return NextResponse.redirect(new URL('/login?error=github_code_missing', process.env.NEXT_PUBLIC_BASE_URL || ''));
@@ -90,8 +110,10 @@ export async function GET(request: NextRequest) {
       console.error('Error reading profiles data:', error);
     }
 
-    const profilesSnapshot = await firestore.collection('profiles').get();
-    const userDoc = profilesSnapshot.docs.find((doc) => doc.id === username);
+    const profilesRef = firestore.collection('profiles');
+    const fetchedDoc = await profilesRef.doc(username).get();
+    const userDoc = fetchedDoc.exists ? fetchedDoc : undefined;
+    const githubProvider = { id: userData.id, login: username };
 
     // 회원가입/로그인 구분 처리
     if (isSignupFlow && (userDoc || existingProfile)) {
@@ -138,17 +160,10 @@ export async function GET(request: NextRequest) {
     } else if (isSignupFlow) {
       // 회원가입 플로우에서만 신규 사용자 정보 생성
 
-      // 신규 사용자 ID 계산
-      let firestoreMaxId = 0;
-      if (!profilesSnapshot.empty) {
-        profilesSnapshot.forEach((doc) => {
-          const profileData = doc.data();
-          if (profileData.id && typeof profileData.id === 'number') {
-            firestoreMaxId = Math.max(firestoreMaxId, profileData.id);
-          }
-        });
-        newId = Math.max(newId, firestoreMaxId + 1);
-      }
+      // 신규 사용자 ID 계산: 가장 큰 id 한 건만 읽는다
+      const lastSnapshot = await profilesRef.orderBy('id', 'desc').limit(1).get();
+      const lastId = lastSnapshot.docs[0]?.data().id;
+      if (typeof lastId === 'number') newId = Math.max(newId, lastId + 1);
 
       firestoreData = {
         id: newId,
@@ -161,6 +176,7 @@ export async function GET(request: NextRequest) {
           linkedin: username,
         },
         thumbnail: userData.avatar_url,
+        providers: { github: githubProvider },
         updatedAt: new Date().toISOString(),
         rank: { current: 0, postsCount: 0, remainingForNextRank: 1 },
         intro: '',
@@ -198,29 +214,25 @@ export async function GET(request: NextRequest) {
     if (existingProfile || userDoc) {
       // 기존 사용자 업데이트
       if (!userDoc) {
-        await firestore.collection('profiles').doc(username).set(firestoreData);
+        await profilesRef.doc(username).set({ ...firestoreData, providers: { github: githubProvider } });
       } else {
         // 빌드 시점 스냅샷으로 Firestore를 덮어쓰지 않도록 필요한 필드만 갱신한다
         await userDoc.ref.update({
           role: firestoreData.role,
           updatedAt: firestoreData.updatedAt,
-          id: userDoc.data().id || existingProfile?.id || newId,
+          id: userDoc.data()?.id || existingProfile?.id || newId,
+          'providers.github': githubProvider,
         });
       }
     } else if (isSignupFlow) {
       // 회원가입 플로우에서만 새 사용자 추가
-      await firestore.collection('profiles').doc(username).set(firestoreData);
+      await profilesRef.doc(username).set(firestoreData);
     }
 
-    // 쿠키에 사용자 정보 저장 (7일 유효)
+    // 서버가 서명한 세션만 신뢰한다. GitHub 토큰은 보관하지 않는다
     const cookieStore = cookies();
-    cookieStore.set('user-token', accessToken, {
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-    });
+    cookieStore.set(SESSION_COOKIE, createSessionToken(username, 'github', sessionSecret), sessionCookieOptions(process.env.NODE_ENV === 'production'));
+    LEGACY_COOKIES.forEach((name) => cookieStore.delete(name));
     cookieStore.set('user-info', JSON.stringify(cookieUserInfo), {
       path: '/',
       maxAge: 60 * 60 * 24 * 7,
