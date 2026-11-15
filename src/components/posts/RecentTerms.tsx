@@ -74,14 +74,17 @@ export default function RecentTerms({ initialTerms = [] }: RecentTermsProps) {
 
   return (
     <div className='w-full'>
-      <div className='text-center'>
-        <h2 className='flex items-center justify-center gap-2 text-2xl font-bold text-main'>
+      <div className='flex items-center justify-between gap-4'>
+        <h2 className='flex items-center gap-2 text-2xl font-bold text-main'>
           <Sparkles className='size-5 text-primary' />
           {'새로 올라온 용어'}
         </h2>
-        <p className='mt-2 text-sm text-gray1'>{'가장 최근에 추가된 데이터 용어를 살펴보세요'}</p>
+        <Link href='/posts' className='inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline'>
+          {'전체 용어 보기'}
+          <ArrowRight className='size-4' />
+        </Link>
       </div>
-      <div ref={containerRef} className='mt-8 flex justify-between overflow-hidden gap-2'>
+      <div ref={containerRef} className='mt-5 flex justify-between overflow-hidden gap-2'>
         {isLocalLoading ? (
           Array(skeleton_count).fill(0).map((_, index) => (
             <SkeletonItem key={`skeleton-${ index }`} />
@@ -100,12 +103,6 @@ export default function RecentTerms({ initialTerms = [] }: RecentTermsProps) {
             </Link>
           ))
         )}
-      </div>
-      <div className='mt-6 text-center'>
-        <Link href='/posts' className='inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline'>
-          {'전체 용어 보기'}
-          <ArrowRight className='size-4' />
-        </Link>
       </div>
     </div>
   );

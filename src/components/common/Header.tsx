@@ -1,6 +1,5 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import ScrollDirectionHandler from '@/components/common/ScrollDirectionHandler';
 import ThemeSwitch from '@/components/theme/ThemeSwitch';
@@ -16,8 +15,6 @@ import AuthStatus from '@/components/auth/AuthStatus';
 import { Dropdown, DropdownTrigger, DropdownList, DropdownItem } from '@/components/ui/Dropdown';
 
 const Header = () => {
-  const pathname = usePathname();
-  const isHomePage = pathname === '/';
   const dispatch = useDispatch();
   const { theme, resolvedTheme } = useTheme();
   const [isThemeChanging, setIsThemeChanging] = useState(false);
@@ -100,14 +97,12 @@ const Header = () => {
 
           <div className='flex items-center gap-1.5 sm:gap-3'>
             <div className='w-full flex justify-end items-center gap-1.5 sm:gap-3'>
-              {!isHomePage && (
-                <Link href='/' onClick={handleClickHome} aria-label='홈으로 이동'>
-                  <span className='h-8 flex items-center text-3xl font-bold'>
-                    <span className='text-primary'>{'D'}</span>
-                    {'iki'}
-                  </span>
-                </Link>
-              )}
+              <Link href='/' onClick={handleClickHome} aria-label='홈으로 이동'>
+                <span className='h-8 flex items-center text-3xl font-bold'>
+                  <span className='text-primary'>{'D'}</span>
+                  {'iki'}
+                </span>
+              </Link>
             </div>
             <div className="flex items-center gap-1">
               <TooltipButton

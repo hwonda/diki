@@ -2,6 +2,7 @@ import { SearchDetailInput } from '@/components/search/SearchDetailInput';
 import { Suspense } from 'react';
 import PostList from '@/components/posts/PostList';
 import Footer from '@/components/common/Footer';
+import BackLink from '@/components/common/BackLink';
 import PostCard from '@/components/posts/PostCard';
 import AllTermsIndex from '@/components/posts/AllTermsIndex';
 import PostsHeading, { PostsHeadingView } from '@/components/posts/PostsHeading';
@@ -53,6 +54,7 @@ export default async function PostsPage() {
   return (
     <div className="relative">
       <div className="pb-6 pt-8">
+        <BackLink href="/" label="홈" className="mb-4" />
         <Suspense fallback={<PostsHeadingView search={false} />}>
           <PostsHeading />
         </Suspense>

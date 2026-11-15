@@ -1,10 +1,13 @@
-import LogoAnimation from '@/components/common/LogoAnimation';
 import RecentTerms from '@/components/posts/RecentTerms';
 import { readPublishedTerms, sortByCreatedDesc } from '@/utils/termsServer';
-import ModeCard from '@/components/home/ModeCard';
-import HowItWorks from '@/components/home/HowItWorks';
+import HomeClient from '@/components/home/HomeClient';
+import type { DeckCard } from '@/components/home/LessonDeck';
 import Reveal from '@/components/common/Reveal';
+import { getStageSummaries, getTerm } from '@/content/terms';
+import { buildLesson } from '@/content/generators';
+import type { LessonChoice } from '@/content/types';
 import { Metadata } from 'next';
+import ContentBackdrop from '@/components/home/ContentBackdrop';
 import { dikiMetadata } from '@/constants';
 import JsonLdSchema, { generateWebSiteSchema, generateOrganizationSchema } from '@/components/meta/JsonLdSchema';
 
@@ -40,7 +43,27 @@ export function generateMetadata(): Metadata {
   };
 }
 
+const DECK_SIZE = 5;
+
+// 코스 앞쪽 Step 중 빈칸 문제가 있는 용어로 첫 화면 카드를 만든다
+function buildDeck(): DeckCard[] {
+  const cards: DeckCard[] = [];
+  for (const stage of getStageSummaries()) {
+    for (const phase of stage.phases) {
+      for (const step of phase.steps) {
+        if (cards.length >= DECK_SIZE) return cards;
+        const term = getTerm(step.id);
+        const cloze = term && buildLesson(term, []).find((item): item is LessonChoice => item.kind === 'choice' && item.id.startsWith('cloze'));
+        if (cloze?.context) cards.push({ tag: stage.label, title: step.title, question: cloze.context, options: cloze.options.map((o) => o.text) });
+      }
+    }
+  }
+  return cards;
+}
+
 export default async function Home() {
+  const stages = getStageSummaries();
+  const totalSteps = stages.reduce((sum, stage) => sum + stage.phases.reduce((n, phase) => n + phase.steps.length, 0), 0);
   const recentTerms = sortByCreatedDesc(readPublishedTerms())
     .slice(0, 10)
     .map(({ id, url, title, metadata }) => ({ id, url, title, metadata }));
@@ -55,36 +78,14 @@ export default async function Home() {
         id="organization-schema"
         schema={generateOrganizationSchema()}
       />
-      <section className="relative flex flex-col items-center overflow-x-clip px-4 pt-8 text-center md:pt-12">
-        <div className="pointer-events-none absolute left-1/2 top-16 -translate-x-1/2">
-          <div className="size-72 animate-glow rounded-full bg-primary opacity-10 blur-3xl motion-reduce:animate-none md:size-96" />
-        </div>
-        <div className="animate-intro motion-reduce:animate-none">
-          <LogoAnimation fontSize='7vw' />
-        </div>
-        <h2 className="relative mt-6 animate-intro text-2xl font-bold leading-tight text-main motion-reduce:animate-none sm:text-3xl md:text-4xl" style={{ animationDelay: '150ms' }}>
-          {'데이터 개념부터 직무 면접까지'}
-        </h2>
-        <p className="relative mt-3 animate-intro whitespace-nowrap text-gray1 motion-reduce:animate-none md:text-lg" style={{ animationDelay: '300ms' }}>
-          {'용어를 찾고, 익히고, 면접에서 설명하세요.'}
-        </p>
-      </section>
-
-      <div className="mx-auto mt-16 grid max-w-5xl grid-cols-1 gap-4 px-4 md:mt-20 md:grid-cols-3 md:gap-6">
-        {(['learn', 'interview', 'dictionary'] as const).map((mode, i) => (
-          <Reveal key={mode} delay={i * 100} className="h-full">
-            <ModeCard mode={mode} />
+      <HomeClient stages={stages} deck={buildDeck()} totalSteps={totalSteps}>
+        <div data-ascii-calm className="relative mx-auto mb-16 mt-28 max-w-5xl px-4 md:mb-24 md:mt-44">
+          <ContentBackdrop />
+          <Reveal>
+            <RecentTerms initialTerms={recentTerms} />
           </Reveal>
-        ))}
-      </div>
-
-      <HowItWorks />
-
-      <div className="mx-auto mb-16 mt-32 max-w-5xl px-4 md:mb-24 md:mt-40">
-        <Reveal>
-          <RecentTerms initialTerms={recentTerms} />
-        </Reveal>
-      </div>
+        </div>
+      </HomeClient>
     </>
   );
 }
