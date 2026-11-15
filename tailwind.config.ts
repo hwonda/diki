@@ -92,6 +92,28 @@ const config: Config = {
           '0%, 100%': { transform: 'scale(1)', opacity: '0.08' },
           '50%': { transform: 'scale(1.15)', opacity: '0.16' },
         },
+        rise: {
+          '0%': { transform: 'translateY(14px)', opacity: '0' },
+          '100%': { transform: 'none', opacity: '1' },
+        },
+        pop: {
+          '0%': { transform: 'scale(0.3)', opacity: '0' },
+          '70%': { transform: 'scale(1.15)', opacity: '1' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
+        shake: {
+          '0%, 100%': { transform: 'translateX(0)' },
+          '20%, 60%': { transform: 'translateX(-6px)' },
+          '40%, 80%': { transform: 'translateX(6px)' },
+        },
+        litRing: {
+          '0%': { boxShadow: '0 0 0 0 var(--level-2)' },
+          '100%': { boxShadow: '0 0 0 12px transparent' },
+        },
+        growX: {
+          '0%': { transform: 'scaleX(0)' },
+          '100%': { transform: 'scaleX(1)' },
+        },
         staggeredBounce: {
           '0%, 100%': { transform: 'translateY(0)', opacity: '0.5' },
           '40%': { transform: 'translateY(5px)', opacity: '0.7' },
@@ -111,6 +133,11 @@ const config: Config = {
         slideLeftToRight: 'slideLeftToRight 0.2s ease-in-out',
         slideRightToLeft: 'slideRightToLeft 0.2s ease-in-out',
         glow: 'glow 9s ease-in-out infinite',
+        rise: 'rise 0.55s cubic-bezier(.2,.8,.2,1) both',
+        pop: 'pop 0.45s cubic-bezier(.3,1.6,.5,1) both',
+        shake: 'shake 0.4s ease-in-out',
+        litRing: 'litRing 0.9s ease-out',
+        growX: 'growX 0.9s cubic-bezier(.2,.8,.2,1) both',
         bounceArrow1: 'staggeredBounce 1.5s ease-in-out infinite',
         bounceArrow2: 'staggeredBounce 1.5s ease-in-out infinite 0.2s',
       },

@@ -48,6 +48,7 @@ export default function LearnStepPage({ params }: Props) {
     <LearnStepClient
       stage={stage}
       previousStage={stages[stageIndex - 1] ?? null}
+      stageIds={stages.map((s) => s.id)}
       phaseId={phase.id}
       stepId={params.stepId}
       term={{ title: term.title?.ko ?? '', titleEn: term.title?.en ?? '' }}

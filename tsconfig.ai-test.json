@@ -31,6 +31,7 @@
     "src/lib/ai/__tests__/mock.test.ts",
     "src/lib/ai/__tests__/localClaude.test.ts",
     "src/lib/ai/__tests__/practice.test.ts",
+    "src/lib/ai/__tests__/learnRecord.test.ts",
     "src/lib/ai/__tests__/authSession.test.ts"
   ]
 }

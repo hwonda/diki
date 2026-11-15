@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/store';
-import { Lock, Check, ArrowRight, Clock, Construction, RotateCcw, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Lock, Check, ArrowRight, Clock, Construction, RotateCcw, BookOpen, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { PhaseState, StepStatus } from '@/content/progress';
 
 export interface CourseActivity {
@@ -54,6 +54,7 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
   const touchStartX = useRef<number | null>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const detailRef = useRef<HTMLElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
 
   // Phase를 넘기면 그 Phase에서 진행할 Step(없으면 첫 Step)을 상세 패널에 보여준다
   const goToPhase = (target: number) => {
@@ -83,6 +84,23 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
     });
     return () => cancelAnimationFrame(frame);
   }, [phaseIndex]);
+
+  // 현재 Phase 목록 아래에 더 볼 Step이 남았는지 확인한다
+  const updateMoreBelow = useCallback(() => {
+    const slide = slideRefs.current[phaseIndex];
+    setMoreBelow(!!slide && slide.scrollTop + slide.clientHeight < slide.scrollHeight - 4);
+  }, [phaseIndex]);
+
+  useEffect(() => {
+    updateMoreBelow();
+    window.addEventListener('resize', updateMoreBelow);
+    return () => window.removeEventListener('resize', updateMoreBelow);
+  }, [updateMoreBelow]);
+
+  const scrollDown = () => {
+    const slide = slideRefs.current[phaseIndex];
+    slide?.scrollBy({ top: slide.clientHeight * 0.6, behavior: 'smooth' });
+  };
 
   const requiredSteps = phases.flatMap((p) => p.steps).filter((s) => s.status !== 'draft');
   const completedCount = requiredSteps.filter((s) => s.status === 'completed').length;
@@ -176,7 +194,7 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
               </button>
             </div>
 
-            <div className="mt-4 overflow-hidden lg:min-h-0 lg:flex-1">
+            <div className="relative mt-4 overflow-hidden lg:min-h-0 lg:flex-1">
               <div
                 className="flex items-start transition-transform duration-500 ease-out motion-reduce:transition-none lg:h-full"
                 style={{ transform: `translateX(-${ phaseIndex * 100 }%)` }}
@@ -186,6 +204,7 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
                     key={phase.id}
                     ref={(el) => { slideRefs.current[phaseIdx] = el; }}
                     aria-hidden={phaseIdx !== phaseIndex}
+                    onScroll={phaseIdx === phaseIndex ? updateMoreBelow : undefined}
                     className={`relative w-full shrink-0 lg:h-full lg:overflow-y-auto ${ phaseIdx === phaseIndex ? '' : 'h-0' }`}
                   >
                     <ol className="flex flex-col items-center gap-5 py-2">
@@ -213,6 +232,19 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
                   </div>
                 ))}
               </div>
+              <div
+                aria-hidden
+                className={`pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-b from-transparent to-background transition-opacity duration-200 ${ moreBelow ? 'opacity-100' : 'opacity-0' }`}
+              />
+              <button
+                onClick={scrollDown}
+                tabIndex={moreBelow ? 0 : -1}
+                aria-hidden={!moreBelow}
+                className={`absolute bottom-1 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-primary bg-background px-3 py-1 text-xs text-primary transition-all duration-200 hover:bg-secondary ${ moreBelow ? 'opacity-100' : 'pointer-events-none opacity-0' }`}
+              >
+                <ChevronDown className="size-3" />
+                {'scroll'}
+              </button>
             </div>
 
             <div className="mt-4 flex justify-center gap-1.5" role="tablist" aria-label="Phase 선택">
@@ -232,7 +264,7 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
         </div>
 
         {selectedPhase && selectedStep && (
-          <aside ref={detailRef} className="scroll-mt-4 rounded-2xl border border-light p-6 lg:col-span-3">
+          <aside ref={detailRef} className="flex scroll-mt-4 flex-col rounded-2xl border border-light p-6 lg:col-span-3">
             <p className="text-xs text-gray1">{`${ selectedPhase.title } · Step ${ selected.index + 1 }`}</p>
             <div className="mt-1 flex items-start justify-between gap-4">
               <h2 className="text-2xl font-bold text-main">{selectedStep.title}</h2>
@@ -250,7 +282,7 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
                   {'복습 필요'}
                 </span>
               )}
-              <Link href={`/posts/${ selectedStep.id }`} className="flex items-center gap-1 text-xs text-gray1 hover:text-primary">
+              <Link href={`/posts/${ selectedStep.id }`} className="ml-auto flex items-center gap-1 text-xs text-primary underline underline-offset-4 transition-colors hover:text-accent">
                 <BookOpen className="size-3" />
                 {'용어사전에서 보기'}
               </Link>
@@ -278,7 +310,7 @@ export default function CourseMap({ phases, activities, basePath, startLabel, lo
               </ol>
             </div>
 
-            <div className="mt-6">
+            <div className="mt-auto pt-6">
               {selectedStep.status === 'available' || selectedStep.status === 'completed' ? (
                 <Link
                   href={`${ basePath }/${ selectedPhase.id }/${ selectedStep.id }`}
