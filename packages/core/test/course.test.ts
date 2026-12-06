@@ -51,6 +51,45 @@ test('모든 Step에서 카드로 시작하고 문제가 1개 이상인 레슨�
   }
 });
 
+const allQuestions = () => stages.flatMap((stage) => stage.phases.flatMap((phase) => phase.steps.flatMap((step) =>
+  buildLesson(termMap.get(step.id)!, getEarlierTerms(stages, step.id, termMap))
+    .filter((item) => item.kind !== 'card')
+    .map((item) => ({ step: step.id, item }))
+)));
+
+test('모든 선택 문제는 보기가 4개이고 보기끼리 겹치지 않는다', () => {
+  for (const { step, item } of allQuestions()) {
+    if (item.kind !== 'choice') continue;
+    assert.equal(item.options.length, 4, `${ step } ${ item.id } 보기 수`);
+    const cores = item.options.map((o) => o.title.split('(')[0].replace(/\s+/g, '').toLowerCase());
+    assert.equal(new Set(cores).size, 4, `${ step } ${ item.id } 보기 중복`);
+    assert.ok(item.options.some((o) => o.slug === item.answer), `${ step } ${ item.id } 정답 없음`);
+  }
+});
+
+test('같은 문제가 여러 Step에 반복되지 않는다', () => {
+  const seen = new Map<string, string>();
+  for (const { step, item } of allQuestions()) {
+    const key = item.kind === 'match'
+      ? `match:${ item.pairs.map((p) => p.left).sort().join(',') }`
+      : `${ item.id.replace(/-\d+$/, '') }:${ item.context }:${ item.answer }`;
+    assert.ok(!seen.has(key), `${ step } ${ item.id } 가 ${ seen.get(key) } 와 같다`);
+    seen.set(key, step);
+  }
+});
+
+test('복습 문제의 문맥에 오답 보기의 이름이 나오지 않는다', () => {
+  const norm = (text: string) => text.replace(/\s+/g, '').toLowerCase();
+  for (const { step, item } of allQuestions()) {
+    if (item.kind !== 'choice' || !item.id.startsWith('review')) continue;
+    for (const option of item.options.filter((o) => o.slug !== item.answer)) {
+      const term = termMap.get(option.slug)!;
+      const names = [term.title?.ko, term.title?.en, ...(term.title?.etc ?? [])].filter((n): n is string => !!n && n.length > 1);
+      assert.ok(!names.some((n) => norm(item.context ?? '').includes(norm(n))), `${ step } ${ item.id } 문맥에 ${ option.title }`);
+    }
+  }
+});
+
 test('같은 용어로 만든 레슨은 항상 같다', () => {
   const step = stages[1].phases[0].steps[0].id;
   const earlier = getEarlierTerms(stages, step, termMap);

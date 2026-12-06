@@ -50,43 +50,94 @@ function stripBold(text: string) {
   return text.replace(BOLD, '$1');
 }
 
+const normalize = (text: string) => text.replace(/\s+/g, '').toLowerCase();
+const phraseCore = (phrase: string) => phrase.split('(')[0].trim();
+const outsideParens = (phrase: string) => phrase.replace(/\([^)]*\)/g, '');
+
+function namesOf(term: TermData): string[] {
+  return [term.title?.ko, term.title?.en, ...(term.title?.etc ?? [])].filter((name): name is string => !!name && name.length > 1);
+}
+
+// 핵심어가 같거나 한쪽이 다른 쪽을 포함하면 같은 개념으로 본다 (정확도 / 정확도(Accuracy), AUC / ROC 곡선과 AUC)
+function samePhrase(a: string, b: string) {
+  const [x, y] = [normalize(phraseCore(a)), normalize(phraseCore(b))].sort((p, q) => p.length - q.length);
+  if (!x) return false;
+  return x === y || (x.length >= 3 ? y.includes(x) : y.startsWith(x) || y.endsWith(x));
+}
+
+// 소제목·서술 구절처럼 용어가 아닌 굵은 구절은 빈칸 후보에서 뺀다
+const HEADING_LIKE = /(대표적인|대표 |주요 |종류|유형|고려 ?사항|그 밖의|세 가지|두 가지|따른|위한|대한|하는|되는|있는|없는)|(기법|사례|변형|단계|계층|접근|요소|방법)$/;
+const CLAUSE_END = /(면|며|고|서|지만|하게|하고|으로|에서|처럼|가능)$/;
+
+function isTermLike(phrase: string, title: string) {
+  const plain = outsideParens(phrase).trim();
+  if (phrase.length < 2 || phrase.length > 40 || plain.length > 20) return false;
+  if (phrase.startsWith(title) || phrase.endsWith('.') || phrase.endsWith('다')) return false;
+  if (plain.includes(',') || plain.includes('의 ') || HEADING_LIKE.test(plain) || CLAUSE_END.test(plain)) return false;
+  return true;
+}
+
 // 본문에서 굵게 강조한 핵심 구절만 빈칸 후보로 쓴다
 function keyPhrases(term: TermData): string[] {
   const title = term.title?.ko ?? '';
-  const phrases = Array.from((term.description?.full ?? '').matchAll(BOLD), (m) => m[1].trim());
-  return Array.from(new Set(phrases)).filter((p) =>
-    p.length >= 2 && p.length <= 40 && !p.startsWith(title) && !p.endsWith('.') && !p.endsWith('다')
-  );
+  const phrases = Array.from((term.description?.full ?? '').matchAll(BOLD), (m) => m[1].trim()).filter((p) => isTermLike(p, title));
+  return Array.from(new Set(phrases));
+}
+
+function distinctCount(phrases: string[]) {
+  return phrases.filter((p, i) => phrases.findIndex((q) => samePhrase(p, q)) === i).length;
 }
 
 function sentencesOf(full: string): string[] {
   return full.split(/<br\s*\/?>|\n+/).flatMap((paragraph) => paragraph.split(/(?<=다\.)\s+/)).map((s) => s.trim()).filter(Boolean);
 }
 
-function buildClozes(term: TermData, count: number): LessonChoice[] {
+// 앞 문장에 기대는 문장은 빈칸 문제로 떼어 내면 풀 수 없다
+const DEPENDENT_START = /^[-*]?\s*(이는|이것|이를|이에|이러한|이런|이렇게|이 |그 |그러므로|그러나|하지만|또한|또 다른|반면|반대로|한편|따라서|특히|즉|첫째|둘째|셋째|첫 번째|두 번째|세 번째|마지막으로)/;
+const LIST_HEAD = /^[-*]\s*\*\*[^*]+\*\*\s*[:：]/;
+
+// 목록의 다른 항목 제목은 좋은 오답이지만, 이웃 문장 본문에 나온 구절은 정답의 예시·보충이라 오답으로 쓰지 않는다
+function bodyOf(sentence: string) {
+  return stripBold(sentence.replace(LIST_HEAD, ''));
+}
+
+function buildClozes(term: TermData, count: number, learned: TermData[]): LessonChoice[] {
   const slug = termSlug(term);
   const phrases = keyPhrases(term);
-  if (phrases.length < 4) return [];
+  if (distinctCount(phrases) < 4) return [];
 
-  const candidates = sentencesOf(term.description?.full ?? '')
-    .map((sentence) => {
+  // 앞 Step에서 배운 용어나 별도 Step이 있는 관련 용어가 정답이면 다른 Step과 같은 문제가 반복된다
+  const ownNames = namesOf(term).map(normalize).filter((name) => name.length >= 3);
+  const otherTermNames = [...learned.flatMap(namesOf), ...(term.terms ?? []).filter((t) => t.internal_link).map((t) => t.term ?? '')].filter(Boolean);
+  const sentences = sentencesOf(term.description?.full ?? '');
+  const candidates = sentences
+    .map((sentence, index) => {
       const bolds = Array.from(sentence.matchAll(BOLD), (m) => m[1].trim()).filter((b) => phrases.includes(b));
-      return { sentence, answer: bolds[0], valid: bolds.length === 1 };
+      return { sentence, index, answer: bolds[0], valid: bolds.length === 1 };
     })
     .filter(({ sentence, answer, valid }) => {
-      if (!valid || sentence.length < 25 || sentence.length > 260) return false;
-      const core = answer.split('(')[0].trim();
-      return !stripBold(sentence.split(`**${ answer }**`).join('')).includes(core);
+      if (!valid || sentence.length > 260) return false;
+      const rest = stripBold(sentence.split(`**${ answer }**`).join(''));
+      if (rest.replace(/^[-*]\s*/, '').length < 20 || DEPENDENT_START.test(stripBold(sentence))) return false;
+      if (otherTermNames.some((name) => samePhrase(answer, name))) return false;
+      if (ownNames.some((name) => normalize(answer).includes(name))) return false;
+      return !rest.includes(phraseCore(answer));
     });
 
   const picked: typeof candidates = [];
   shuffle(candidates, `cloze:${ slug }`).forEach((c) => {
-    if (picked.length < count && !picked.some((p) => p.answer === c.answer)) picked.push(c);
+    if (picked.length < count && !picked.some((p) => samePhrase(p.answer, c.answer))) picked.push(c);
   });
 
-  return picked.map(({ sentence, answer }, i): LessonChoice => {
+  return picked.map(({ sentence, index, answer }, i): LessonChoice | null => {
     const plain = stripBold(sentence);
-    const distractors = shuffle(phrases.filter((p) => p !== answer && !plain.includes(p.split('(')[0].trim())), `cloze-opt:${ slug }:${ i }`).slice(0, 3);
+    const nearby = [sentences[index - 1], sentences[index + 1]].filter(Boolean).map(bodyOf).join(' ');
+    const pool = phrases.filter((p) => !samePhrase(p, answer) && !plain.includes(phraseCore(p)) && !nearby.includes(phraseCore(p)));
+    const distractors: string[] = [];
+    shuffle(pool, `cloze-opt:${ slug }:${ i }`).forEach((p) => {
+      if (distractors.length < 3 && !distractors.some((d) => samePhrase(d, p))) distractors.push(p);
+    });
+    if (distractors.length < 3) return null;
     return {
       kind: 'choice',
       id: `cloze-${ i }`,
@@ -97,11 +148,27 @@ function buildClozes(term: TermData, count: number): LessonChoice[] {
       answer,
       explanation: plain,
     };
-  }).filter((q) => q.options.length >= 3);
+  }).filter((q): q is LessonChoice => !!q);
 }
 
-function termChoice(id: string, tag: string, prompt: string, target: TermData, context: string, explanation: string, others: TermData[], seed: string): LessonChoice {
-  const choices = shuffle([target, ...shuffle(others.filter((t) => t !== target), `${ seed }:pick`).slice(0, 3)], `${ seed }:order`);
+function linkedSlugs(term: TermData): string[] {
+  return (term.terms ?? []).map((t) => (t.internal_link ? t.internal_link.toLowerCase().replace(/\s+/g, '-').replace(/_/g, '-') : '')).filter(Boolean);
+}
+
+// 상하위·관련 개념이나 문맥에 이름이 나오는 용어가 오답 보기로 함께 나오면 정답이 둘이 된다
+function confusable(target: TermData, other: TermData, context: string) {
+  const a = termSlug(target);
+  const b = termSlug(other);
+  if (linkedSlugs(target).includes(b) || linkedSlugs(other).includes(a)) return true;
+  const text = normalize(context);
+  if (namesOf(other).some((name) => text.includes(normalize(name)))) return true;
+  return namesOf(target).some((x) => namesOf(other).some((y) => samePhrase(x, y)));
+}
+
+function termChoice(id: string, tag: string, prompt: string, target: TermData, context: string, explanation: string, others: TermData[], seed: string): LessonChoice | null {
+  const pool = others.filter((t) => t !== target && !confusable(target, t, context));
+  if (pool.length < 3) return null;
+  const choices = shuffle([target, ...shuffle(pool, `${ seed }:pick`).slice(0, 3)], `${ seed }:order`);
   return {
     kind: 'choice',
     id,
@@ -115,31 +182,34 @@ function termChoice(id: string, tag: string, prompt: string, target: TermData, c
   };
 }
 
+// 코스 순서에서 고정 간격의 용어를 복습한다: 정의는 2칸 앞, 사례는 4칸 앞, 짝 맞추기는 1·3칸 앞
+// 그래서 같은 용어가 같은 형태로 여러 Step에 반복되지 않는다
+const REVIEW_OFFSET = { definition: 2, example: 4, match: [1, 3] };
+
 // 이전 Step에서 배운 용어만 묻고, 지금 배우는 용어는 오답 보기로만 쓴다
 function buildReview(term: TermData, earlier: TermData[]): (LessonChoice | LessonMatch)[] {
   const slug = termSlug(term);
-  const pool = earlier.slice(-8).filter((t) => t.description?.short);
-  if (pool.length < 2) return [];
-
-  const ordered = shuffle(pool, `review:${ slug }`);
-  const others = [term, ...pool];
+  const at = (offset: number) => earlier[earlier.length - offset];
+  const others = [term, ...earlier];
   const questions: (LessonChoice | LessonMatch)[] = [];
 
-  const defTarget = ordered[0];
-  questions.push(termChoice(
-    'review-definition', '이전 Step 복습', '앞에서 배운 용어 중, 다음 설명에 해당하는 것은 무엇일까요?', defTarget, maskTermName(defTarget.description?.short ?? '', defTarget), `${ defTarget.title?.ko }: ${ defTarget.description?.short }`, others, `review-def:${ slug }`
-  ));
-
-  const exTarget = ordered.find((t) => t !== defTarget && t.usecase?.example);
-  if (exTarget) {
-    questions.push(termChoice(
-      'review-example', '이전 Step 복습', '다음 사례는 앞에서 배운 어떤 개념을 활용한 것일까요?', exTarget, maskTermName(exTarget.usecase?.example ?? '', exTarget), `${ exTarget.title?.ko }: ${ exTarget.usecase?.example }`, others, `review-ex:${ slug }`
-    ));
+  const defTarget = at(REVIEW_OFFSET.definition);
+  if (defTarget?.description?.short) {
+    const q = termChoice(
+      'review-definition', '이전 Step 복습', '앞에서 배운 용어 중, 다음 설명에 해당하는 것은 무엇일까요?', defTarget, maskTermName(defTarget.description.short, defTarget), `${ defTarget.title?.ko }: ${ defTarget.description.short }`, others, `review-def:${ slug }`
+    );
+    if (q) questions.push(q);
   }
 
-  const matchTerms = [term, ...ordered.filter((t) => t !== defTarget && t !== exTarget), defTarget, exTarget]
-    .filter((t, i, list): t is TermData => !!t && list.indexOf(t) === i)
-    .slice(0, 3);
+  const exTarget = at(REVIEW_OFFSET.example);
+  if (exTarget?.usecase?.example) {
+    const q = termChoice(
+      'review-example', '이전 Step 복습', '다음 사례는 앞에서 배운 어떤 개념을 활용한 것일까요?', exTarget, maskTermName(exTarget.usecase.example, exTarget), `${ exTarget.title?.ko }: ${ exTarget.usecase.example }`, others, `review-ex:${ slug }`
+    );
+    if (q) questions.push(q);
+  }
+
+  const matchTerms = [term, ...REVIEW_OFFSET.match.map(at)].filter((t): t is TermData => !!t?.description?.short);
   // 같은 줄에 정답 설명이 오지 않도록 고정점 없는 순서만 쓴다
   if (matchTerms.length === 3) {
     questions.push({
@@ -162,7 +232,7 @@ export function buildLesson(term: TermData, earlier: TermData[]): LessonItem[] {
     term.usecase?.example
       ? { kind: 'card', id: 'example', label: '이런 상황에서 쓰여요', body: term.usecase.example, markdown: false, tags: term.usecase.industries ?? [] }
       : null,
-    ...buildClozes(term, 2),
+    ...buildClozes(term, 2, earlier),
     ...buildReview(term, earlier),
   ];
   return items.filter((item): item is LessonItem => !!item);
