@@ -7,7 +7,6 @@ import StepShell from '@/components/course/StepShell';
 import MarkdownContent from '@/components/posts/MarkdownContent';
 import { LessonCard, LessonChoice, LessonItem, LessonMatch, LessonQuestion, StageSummary, StepLink } from '@/content/types';
 import { computePhaseStates, isCourseComplete, stepKey } from '@/content/progress';
-import { useCourseProgress } from '@/hooks/useCourseProgress';
 import { useLearnRecord } from '@/hooks/useLearnRecord';
 import { delay, useCountUp } from '@/hooks/useCountUp';
 import { scoreSession } from './learnRecord';
@@ -209,8 +208,8 @@ function MatchView({ question, assigned, activeLeft, activeRight, checked, onLef
 }
 
 export default function LearnStepClient({ stage, previousStage, stageIds, phaseId, stepId, term, related, lesson, neighbors }: LearnStepClientProps) {
-  const { ready, state, recordAttempt } = useCourseProgress();
   const learnRecord = useLearnRecord();
+  const { ready, progress: records } = learnRecord;
   const items = useMemo(() => new Map(lesson.map((item) => [item.id, item])), [lesson]);
   const questionIds = lesson.filter((item) => item.kind !== 'card').map((item) => item.id);
 
@@ -232,11 +231,11 @@ export default function LearnStepClient({ stage, previousStage, stageIds, phaseI
   const phases = useMemo(() => computePhaseStates(
     stage.phases,
     stage.id,
-    state.learn,
+    records,
     !previousStage
-      || isCourseComplete(previousStage.phases, previousStage.id, state.learn)
+      || isCourseComplete(previousStage.phases, previousStage.id, records)
       || stageIds.indexOf(learnRecord.record.startStage ?? '') >= stageIds.indexOf(stage.id)
-  ), [stage, previousStage, state.learn, stageIds, learnRecord.record.startStage]);
+  ), [stage, previousStage, records, stageIds, learnRecord.record.startStage]);
   const phase = phases.find((p) => p.id === phaseId);
   const stepIndex = phase?.steps.findIndex((s) => s.id === stepId) ?? -1;
   const step = phase?.steps[stepIndex];
@@ -283,7 +282,6 @@ export default function LearnStepClient({ stage, previousStage, stageIds, phaseI
     setFinished(true);
     if (!recorded.current) {
       recorded.current = true;
-      recordAttempt('learn', key, { completed: true, review: mistakes.length > 0 });
       let run = 0;
       let bestRun = 0;
       questionIds.forEach((id) => {
@@ -291,13 +289,16 @@ export default function LearnStepClient({ stage, previousStage, stageIds, phaseI
         bestRun = Math.max(bestRun, run);
       });
       learnRecord.recordSession({
-        points: scoreSession(questionIds.length, questionIds.filter((id) => firstAnswers[id]?.correct).length).total,
+        key,
+        title: term.title,
+        review: mistakes.length > 0,
+        questionCount: questionIds.length,
+        firstTryCorrect: questionIds.filter((id) => firstAnswers[id]?.correct).length,
         correctRun: bestRun,
-        learned: { key, href: stepHref, title: term.title },
       });
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [position, queue.length, goTo, recordAttempt, key, mistakes.length, questionIds, firstAnswers, learnRecord, stepHref, term.title]);
+  }, [position, queue.length, goTo, key, mistakes.length, questionIds, firstAnswers, learnRecord, term.title]);
 
   const back = useCallback(() => {
     if (position > 0) goTo(position - 1);
@@ -355,7 +356,7 @@ export default function LearnStepClient({ stage, previousStage, stageIds, phaseI
     <StepShell
       ready={ready}
       status={step?.status}
-      mapHref={`/learn?stage=${ stage.id }`}
+      mapHref={`/learn/course?stage=${ stage.id }`}
       mapLabel={`${ stage.label } 코스 지도`}
       eyebrow={`${ stage.label } · ${ phase?.title } · Step ${ stepIndex + 1 }/${ phase?.steps.length }`}
       title={term.title}
@@ -425,7 +426,7 @@ export default function LearnStepClient({ stage, previousStage, stageIds, phaseI
                         )}
                       </div>
                       <button
-                        onClick={() => learnRecord.toggleSave({ id: saveId, href: stepHref, title: term.title, prompt })}
+                        onClick={() => learnRecord.toggleSave({ id: saveId, href: stepHref, title: term.title, prompt }, !saved)}
                         aria-pressed={saved}
                         aria-label={saved ? '다시 볼 문제에서 빼기' : '다시 볼 문제에 저장'}
                         className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-all active:scale-95 ${ saved ? 'border-primary bg-secondary text-primary' : 'border-light text-gray1 hover:border-primary hover:text-primary' }`}
@@ -463,7 +464,7 @@ export default function LearnStepClient({ stage, previousStage, stageIds, phaseI
               {'홈으로'}
             </Link>
             <Link
-              href={neighbors.next?.href ?? `/learn?stage=${ stage.id }`}
+              href={neighbors.next?.href ?? `/learn/course?stage=${ stage.id }`}
               className="flex items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-background hover:opacity-90"
             >
               {neighbors.next ? '다음 Step' : '코스 지도로'}

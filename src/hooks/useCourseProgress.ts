@@ -5,7 +5,7 @@ import { applyAttempt, EMPTY_PROGRESS, parseProgress, type CourseMode, type Prog
 
 export type { StepRecord, ProgressState } from '@diki/core';
 
-// 서버 저장(TODO 4~5단계) 전까지 브라우저에만 임시 보관한다
+// 면접 준비 진도와 답변 초안은 브라우저에 보관한다. 학습하기 기록은 계정에 저장한다(useLearnRecord)
 const STORAGE_KEY = 'diki-course-progress-v1';
 const EVENT_NAME = 'diki-progress-change';
 const emptyState: ProgressState = EMPTY_PROGRESS;

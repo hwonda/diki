@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import LearnGate from '@/components/learn/LearnGate';
 import LearnStepClient from '@/components/learn/LearnStepClient';
 import { learnStages } from '@/content/learn';
 import { getNeighborSteps, getStageSummaries, getTerm, getTermMap } from '@/content/terms';
@@ -45,16 +46,18 @@ export default function LearnStepPage({ params }: Props) {
   }).filter((item) => item.name);
 
   return (
-    <LearnStepClient
-      stage={stage}
-      previousStage={stages[stageIndex - 1] ?? null}
-      stageIds={stages.map((s) => s.id)}
-      phaseId={phase.id}
-      stepId={params.stepId}
-      term={{ title: term.title?.ko ?? '', titleEn: term.title?.en ?? '' }}
-      related={related}
-      lesson={buildLesson(term, earlier)}
-      neighbors={getNeighborSteps(stage.phases, phase.id, params.stepId, `/learn/${ stage.id }`)}
-    />
+    <LearnGate>
+      <LearnStepClient
+        stage={stage}
+        previousStage={stages[stageIndex - 1] ?? null}
+        stageIds={stages.map((s) => s.id)}
+        phaseId={phase.id}
+        stepId={params.stepId}
+        term={{ title: term.title?.ko ?? '', titleEn: term.title?.en ?? '' }}
+        related={related}
+        lesson={buildLesson(term, earlier)}
+        neighbors={getNeighborSteps(stage.phases, phase.id, params.stepId, `/learn/${ stage.id }`)}
+      />
+    </LearnGate>
   );
 }
