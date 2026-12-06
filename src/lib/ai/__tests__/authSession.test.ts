@@ -4,6 +4,7 @@ import {
   createOAuthState,
   createSessionToken,
   getSessionSecret,
+  safeNext,
   verifyOAuthState,
   verifySessionToken,
   SESSION_MAX_AGE_SEC,
@@ -35,13 +36,20 @@ test('세션: 내용을 바꾸거나 다른 비밀값이면 거부된다', () =>
   assert.equal(verifySessionToken(undefined, secret, now), null);
 });
 
-test('OAuth state: 매번 다르고, 쿠키와 같을 때만 가입·로그인 구분을 돌려준다', () => {
-  const a = createOAuthState('signup');
+test('OAuth state: 매번 다르고, 쿠키와 같을 때만 가입·로그인 구분과 돌아갈 주소를 돌려준다', () => {
+  const a = createOAuthState('signup', '/learn?stage=basic');
   const b = createOAuthState('signup');
   assert.notEqual(a.state, b.state);
-  assert.equal(verifyOAuthState(a.state, a.cookieValue), 'signup');
+  assert.deepEqual(verifyOAuthState(a.state, a.cookieValue), { mode: 'signup', verifier: a.verifier, next: '/learn?stage=basic' });
+  assert.equal(verifyOAuthState(b.state, b.cookieValue)?.next, '/');
   assert.equal(verifyOAuthState(createOAuthState('login').state, a.cookieValue), null);
   assert.equal(verifyOAuthState('login', 'login'), null);
   assert.equal(verifyOAuthState(a.state, undefined), null);
   assert.equal(verifyOAuthState(null, a.cookieValue), null);
+});
+
+test('돌아갈 주소: 사이트 밖으로 나가는 값은 홈으로 바꾼다', () => {
+  assert.equal(safeNext('/learn/beginner/p1/a?x=1'), '/learn/beginner/p1/a?x=1');
+  ['https://evil.example', '//evil.example', '/\\evil.example', 'learn', '', null, '/a\nb'].forEach((value) => assert.equal(safeNext(value), '/'));
+  assert.equal(createOAuthState('login', '//evil.example').cookieValue.split('.')[3], Buffer.from('/').toString('base64url'));
 });

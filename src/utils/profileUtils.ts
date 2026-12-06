@@ -19,8 +19,8 @@ export function getUserProfileFromCookie(username: string) {
   let cookieProfile: Profile | undefined = undefined;
   if (isOwnProfile) {
     const social: SocialType = {
-      github: userInfo.username || '',
-      linkedin: userInfo.username || '',
+      github: userInfo.social?.github || '',
+      linkedin: userInfo.social?.linkedin || '',
     };
 
     const showLinks = userInfo.showLinks || {

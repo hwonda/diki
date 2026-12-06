@@ -2,7 +2,7 @@
 const nextConfig = {
   transpilePackages: ['@diki/core'],
   images: {
-    domains: ['avatars.githubusercontent.com', 'media.licdn.com'],
+    domains: ['avatars.githubusercontent.com', 'media.licdn.com', 'lh3.googleusercontent.com'],
   },
   // 사이트 공통 보안 헤더. 키 입력 페이지(/ai/keys)는 라우트에서 더 엄격한 헤더를 직접 보낸다
   async headers() {

@@ -115,16 +115,16 @@ export default function PrivacyPolicy({ onCheckChange, isChecked }: PrivacyPolic
             </p>
 
             <h3 className="text-base font-semibold mt-4 mb-2">{'1. 수집하는 개인정보 항목 및 수집 방법'}</h3>
-            <p className="pl-3">{'Diki는 GitHub 계정 연동을 통해 다음과 같은 개인정보를 수집합니다.'}</p>
+            <p className="pl-3">{'Diki는 GitHub 또는 Google 계정 연동을 통해 다음과 같은 개인정보를 수집합니다.'}</p>
 
             <p className="font-semibold mt-3 mb-1 pl-3">{'1) 수집 항목'}</p>
             <div className="pl-6 md:pl-12 space-y-3">
               <div>
                 <p className="font-medium mb-1">{'(1) 기본 사용자 정보'}</p>
                 <ul className="list-disc pl-6 space-y-1">
-                  <li>{'GitHub 사용자명(username)'}</li>
+                  <li>{'GitHub 사용자명(username) 또는 Google 계정 고유 번호'}</li>
                   <li>{'사용자 이름(name)'}</li>
-                  <li>{'프로필 이미지 URL(avatar_url)'}</li>
+                  <li>{'프로필 이미지 URL'}</li>
                 </ul>
               </div>
 
@@ -144,21 +144,29 @@ export default function PrivacyPolicy({ onCheckChange, isChecked }: PrivacyPolic
               <div>
                 <p className="font-medium mb-1">{'(3) 계정 관련 정보'}</p>
                 <ul className="list-disc pl-6">
-                  <li>{'GitHub 액세스 토큰(access token)'}</li>
+                  <li>{'GitHub·Google 액세스 토큰(access token)'}</li>
+                </ul>
+              </div>
+
+              <div>
+                <p className="font-medium mb-1">{'(4) 학습 기록'}</p>
+                <ul className="list-disc pl-6">
+                  <li>{'학습 진도, 점수, 연속 학습일, 저장한 문제'}</li>
                 </ul>
               </div>
             </div>
 
             <p className="font-semibold mt-4 mb-2 pl-3">{'2) 수집 방법'}</p>
             <div className="pl-6 md:pl-12">
-              <p className="mb-2">{'OAuth 2.0 기반의 GitHub 로그인 연동을 통해 사용자의 명시적 동의를 받은 후, 아래 정보를 수집합니다:'}</p>
+              <p className="mb-2">{'OAuth 2.0 기반의 GitHub 또는 Google 로그인 연동을 통해 사용자의 명시적 동의를 받은 후, 아래 정보를 수집합니다:'}</p>
               <ul className="list-disc pl-6 space-y-1 mb-3">
-                <li>{'GitHub 사용자명(username)'}</li>
+                <li>{'GitHub 사용자명(username) 또는 Google 계정 고유 번호'}</li>
                 <li>{'사용자 이름(name)'}</li>
-                <li>{'프로필 이미지 URL(avatar_url)'}</li>
+                <li>{'프로필 이미지 URL'}</li>
                 <li>{'이메일 주소 및 상태(email, primary, verified, visibility)'}</li>
               </ul>
-              <p>{'GitHub 액세스 토큰은 사용자 인증 처리에 일시적으로만 사용되며, 인증이 완료된 후 즉시 파기됩니다.'}</p>
+              <p className="mb-2">{'학습 기록은 학습하기를 이용하는 동안 계정에 저장됩니다.'}</p>
+              <p>{'GitHub·Google 액세스 토큰은 사용자 인증 처리에 일시적으로만 사용되며, 인증이 완료된 후 즉시 파기됩니다.'}</p>
             </div>
 
             <h3 className="text-base font-semibold mt-4 mb-2">{'2. 개인정보의 수집 및 이용 목적'}</h3>
@@ -166,6 +174,7 @@ export default function PrivacyPolicy({ onCheckChange, isChecked }: PrivacyPolic
             <ul className="list-disc pl-6 md:pl-8">
               <li className="mb-1">{'사용자 식별 및 서비스 이용을 위한 로그인 인증'}</li>
               <li className="mb-1">{'사용자 게시글 작성 기능 제공'}</li>
+              <li className="mb-1">{'학습 진도와 기록을 여러 기기에서 이어서 제공'}</li>
               <li className="mb-1">{'사용자 계정 연동 유지 및 관리'}</li>
             </ul>
 
@@ -179,9 +188,10 @@ export default function PrivacyPolicy({ onCheckChange, isChecked }: PrivacyPolic
 
             <h3 className="text-base font-semibold mt-4 mb-2">{'5. 개인정보의 파기 절차 및 방법'}</h3>
             <p className="mb-1 pl-3">{'회원 탈퇴 또는 서비스 목적 달성 시 수집된 개인정보는 지체 없이 파기되며, 전자적 파일 형태는 복구 불가능한 기술적 방법으로 안전하게 삭제합니다.'}</p>
-            <p className="mb-1 pl-3">{'단, GitHub OAuth의 정책상 연동된 Authorized OAuth App은 사용자가 직접 GitHub 계정 설정에서 해제(revoke)해야 합니다.'}</p>
+            <p className="mb-1 pl-3">{'단, 연동된 앱 권한은 사용자가 직접 GitHub 또는 Google 계정 설정에서 해제(revoke)해야 합니다.'}</p>
             <ul className="list-disc pl-6 md:pl-8">
-              <li className="text-level-5">{'[개인 프로필] - [Settings] - [Applications] - [Authorized OAuth Apps] 에서 해제할 수 있습니다.'}</li>
+              <li className="text-level-5">{'GitHub: [Settings] - [Applications] - [Authorized OAuth Apps] 에서 해제할 수 있습니다.'}</li>
+              <li className="text-level-5">{'Google: [Google 계정] - [보안] - [서드 파티 앱 및 서비스] 에서 해제할 수 있습니다.'}</li>
             </ul>
 
             <h3 className="text-base font-semibold mt-4 mb-2">{'6. 이용자의 권리와 행사 방법'}</h3>

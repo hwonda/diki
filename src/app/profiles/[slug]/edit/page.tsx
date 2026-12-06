@@ -7,6 +7,7 @@ import { Profile, SocialType } from '@/types';
 import { resolveRole } from '@/utils/role';
 import { ConfirmModal } from '@/components/ui/Modal';
 import Footer from '@/components/common/Footer';
+import LoginMethods from '@/components/auth/LoginMethods';
 import { useToast } from '@/layouts/ToastProvider';
 import { Switch } from '@mui/material';
 import styles from '@/app/style/switch.module.css';
@@ -31,9 +32,9 @@ function getClientProfileFromCookie(username: string) {
       linkedin: '',
     };
 
-    // GitHub URL 설정
-    if (userInfo.username && !userInfo.username.includes('@')) {
-      social.github = `${ userInfo.username }`;
+    // Google로 가입한 회원은 GitHub 링크가 없다
+    if (userInfo.social?.github) {
+      social.github = userInfo.social.github;
     }
 
     if (userInfo.social && userInfo.social.linkedin) {
@@ -311,12 +312,12 @@ export default function ProfileEditPage({ params }: { params: { slug: string } }
     <>
       <div className="w-full mt-10 mb-2 md:mb-4">
         <h1 className="text-xl lg:text-2xl font-bold text-main">{'프로필 편집'}</h1>
-        <p className="text-gray2">{'프로필은 매일 자정(00:00)에 업데이트됩니다. 자정 이전에 수정된 내용은 반영되지 않을 수 있습니다.'}</p>
+        <p className="text-gray2">{'프로필은 매일 자정(00:00)에 업데이트됩니다. 자정 이전에 수정된 내용은 반영되지 않아보일 수 있습니다.'}</p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
         <div className="bg-background border border-gray4 rounded-xl">
-          <div className="flex flex-col gap-4 sm:gap-6 sm:h-[60vh] sm:overflow-y-auto overflow-x-hidden my-10 sm:my-0 p-1.5 sm:p-6 md:p-8">
+          <div className="flex flex-col gap-4 sm:gap-6 sm:h-[75vh] sm:overflow-y-auto overflow-x-hidden my-10 sm:my-0 p-1.5 sm:p-6 md:p-8">
             <div>
               <label className="block text-primary font-medium mb-2">
                 {'이름(한글)'}
@@ -393,7 +394,7 @@ export default function ProfileEditPage({ params }: { params: { slug: string } }
                   disabled
                   autoComplete="email"
                 />
-                <p className="text-gray2 text-sm p-1">{'Github 이메일로 설정되므로 수정할 수 없습니다.'}</p>
+                <p className="text-gray2 text-sm p-1">{'가입한 계정의 이메일로 설정되므로 수정할 수 없습니다.'}</p>
               </div>
             </div>
 
@@ -462,6 +463,7 @@ export default function ProfileEditPage({ params }: { params: { slug: string } }
                 </div>
               </div>
             </div>
+            <LoginMethods returnTo={`/profiles/${ profile.username }/edit`} />
           </div>
         </div>
 

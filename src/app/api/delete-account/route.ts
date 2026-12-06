@@ -61,8 +61,9 @@ export async function POST() {
       }
     });
 
-    // 프로필 삭제
-    await profileRef.delete();
+    // 프로필과 학습 기록, 로그인 연결 정보 삭제
+    const identities = await firestore.collection('identities').where('uid', '==', user.uid).get();
+    await Promise.all([profileRef.delete(), firestore.collection('learning').doc(user.uid).delete(), ...identities.docs.map((doc) => doc.ref.delete())]);
 
     // 일괄 업데이트 실행
     if (termsSnapshot.size > 0) await authorBatch.commit();
