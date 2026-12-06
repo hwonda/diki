@@ -35,6 +35,17 @@ export function getStageSummaries(): StageSummary[] {
   return coreStageSummaries(getTermMap());
 }
 
+// 본문 첫 문단. 길면 400자 안쪽의 문장 끝에서 자른다
+const toIntro = (term: TermData) => {
+  const first = (term.description?.full ?? '').split(/(?:<br\s*\/?>\s*){2,}|\n\s*\n/)[0];
+  const end = first.lastIndexOf('. ', 400);
+  return first.length > 400 && end > 0 ? first.slice(0, end + 1) : first;
+};
+
+export function getStepIntros(): Record<string, string> {
+  return Object.fromEntries(Array.from(getTermMap(), ([slug, term]) => [slug, toIntro(term)]));
+}
+
 export function getRoleSummaries(): RoleSummary[] {
   return coreRoleSummaries(getTermMap());
 }

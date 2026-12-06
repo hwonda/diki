@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import { Metadata } from 'next';
 import LearnClient from '@/components/learn/LearnClient';
-import { getStageSummaries } from '@/content/terms';
+import LearnGate from '@/components/learn/LearnGate';
+import { getStageSummaries, getStepIntros } from '@/content/terms';
 
 export function generateMetadata(): Metadata {
   return {
@@ -13,7 +14,9 @@ export function generateMetadata(): Metadata {
 export default function LearnPage() {
   return (
     <Suspense>
-      <LearnClient stages={getStageSummaries()} />
+      <LearnGate>
+        <LearnClient stages={getStageSummaries()} intros={getStepIntros()} />
+      </LearnGate>
     </Suspense>
   );
 }
